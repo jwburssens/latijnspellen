@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Latin Section Viewer</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        max-width: 1000px;
+        margin: 2rem auto;
+        padding: 0 1rem;
+      }
+      h1 {
+        margin-bottom: 0.5rem;
+      }
+      .muted {
+        color: #666;
+      }
+      .selectors {
+        display: grid;
+        gap: 0.75rem;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        margin: 1rem 0;
+      }
+      @media (max-width: 900px) {
+        .selectors {
+          grid-template-columns: 1fr;
+        }
+      }
+      label {
+        display: block;
+        font-weight: 600;
+        margin-bottom: 0.35rem;
+      }
+      select,
+      button {
+        font: inherit;
+        width: 100%;
+        padding: 0.55rem;
+      }
+      .actions {
+        display: flex;
+        gap: 0.75rem;
+        margin-bottom: 1rem;
+      }
+      .actions button {
+        width: auto;
+        cursor: pointer;
+      }
+      .status {
+        margin-bottom: 0.75rem;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      th,
+      td {
+        border: 1px solid #ddd;
+        text-align: left;
+        padding: 0.5rem;
+      }
+      th {
+        background: #f3f3f3;
+      }
+      .warning {
+        color: #8a5800;
+        background: #fff5dd;
+        border: 1px solid #f0d58b;
+        padding: 0.65rem;
+        margin-bottom: 0.8rem;
+      }
+      .error {
+        color: #b00020;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Sectie Woord Viewer</h1>
+    <p><a id="backLink" href="index.html">← Terug naar index</a></p>
+    <p class="muted">
+      Selecteer een sectie en bekijk attributen uit words.json.
+    </p>
+
+    <div class="selectors">
+      <div>
+        <label for="schoolSelect">School</label>
+        <select id="schoolSelect" disabled>
+          <option>Loading...</option>
+        </select>
+      </div>
+      <div>
+        <label for="yearSelect">Jaar</label>
+        <select id="yearSelect" disabled>
+          <option>Selecteer eerst een school</option>
+        </select>
+      </div>
+      <div>
+        <label for="chapterSelect">Hoofdstuk</label>
+        <select id="chapterSelect" disabled>
+          <option>Selecteer eerst een jaar</option>
+        </select>
+      </div>
+      <div>
+        <label for="sectionSelect">Sectie</label>
+        <select id="sectionSelect" disabled>
+          <option>Selecteer eerst een hoofdstuk</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button type="button" id="loadBtn" disabled>Laad sectie</button>
+    </div>
+
+    <div id="status" class="status muted"></div>
+    <section id="resultArea">
+      <p class="muted">Geen sectie geselecteerd.</p>
+    </section>
+
+    <script>
+      const API_URL = "api/section_words.php";
+
+      const schoolSelect = document.getElementById("schoolSelect");
+      const yearSelect = document.getElementById("yearSelect");
+      const chapterSelect = document.getElementById("chapterSelect");
+      const sectionSelect = document.getElementById("sectionSelect");
+      const loadBtn = document.getElementById("loadBtn");
+      const status = document.getElementById("status");
+      const resultArea = document.getElementById("resultArea");
+      const backLink = document.getElementById("backLink");
+
+      let structure = null;
+
+      function setStatus(text, isError = false) {
+        status.textContent = text;
+        status.className = isError ? "status error" : "status muted";
+      }
+
+      function fillSelect(selectEl, items, placeholder) {
+        selectEl.innerHTML = "";
+
+        if (!items.length) {
+          const option = document.createElement("option");
+          option.value = "";
+          option.textContent = placeholder;
+          selectEl.appendChild(option);
+          selectEl.disabled = true;
+          return;
+        }
+
+        const chooseOption = document.createElement("option");
+        chooseOption.value = "";
+        chooseOption.textContent = "Choose...";
+        selectEl.appendChild(chooseOption);
+
+        items.forEach((item) => {
+          const option = document.createElement("option");
+          option.value = item;
+          option.textContent = item;
+          selectEl.appendChild(option);
+        });
+
+        selectEl.disabled = false;
+      }
+
+      function sortedKeys(obj) {
+        return Object.keys(obj || {}).sort((a, b) =>
+          a.localeCompare(b, undefined, { sensitivity: "base", numeric: true }),
+        );
+      }
+
+      function updateBackLink() {
+        const params = new URLSearchParams();
+
+        if (schoolSelect.value) {
+          params.set("school", schoolSelect.value);
+        }
+        if (yearSelect.value) {
+          params.set("year", yearSelect.value);
+        }
+        if (chapterSelect.value) {
+          params.set("chapter", chapterSelect.value);
+        }
+        if (sectionSelect.value) {
+          params.set("section", sectionSelect.value);
+        }
+
+        backLink.href = params.toString()
+          ? `index.html?${params.toString()}`
+          : "index.html";
+      }
+
+      function updateYears() {
+        const school = schoolSelect.value;
+        const years = sortedKeys(structure?.schools?.[school]);
+        fillSelect(yearSelect, years, "No years found");
+        fillSelect(chapterSelect, [], "Select year first");
+        fillSelect(sectionSelect, [], "Select chapter first");
+        loadBtn.disabled = true;
+        resultArea.innerHTML = '<p class="muted">No section selected.</p>';
+        updateBackLink();
+      }
+
+      function updateChapters() {
+        const school = schoolSelect.value;
+        const year = yearSelect.value;
+        const chapters = sortedKeys(structure?.schools?.[school]?.[year]);
+        fillSelect(chapterSelect, chapters, "No chapters found");
+        fillSelect(sectionSelect, [], "Select chapter first");
+        loadBtn.disabled = true;
+        resultArea.innerHTML = '<p class="muted">No section selected.</p>';
+        updateBackLink();
+      }
+
+      function updateSections() {
+        const school = schoolSelect.value;
+        const year = yearSelect.value;
+        const chapter = chapterSelect.value;
+        const sections = sortedKeys(
+          structure?.schools?.[school]?.[year]?.[chapter],
+        );
+        fillSelect(sectionSelect, sections, "No sections found");
+        loadBtn.disabled = true;
+        resultArea.innerHTML = '<p class="muted">No section selected.</p>';
+        updateBackLink();
+      }
+
+      function renderWords(data) {
+        if (!data.words?.length) {
+          resultArea.innerHTML =
+            '<p class="muted">This section has no words.</p>';
+          return;
+        }
+
+        const rows = data.words
+          .map((entry, index) => {
+            const attrs = entry.attributes || {};
+            return `
+              <tr>
+                <td>${index + 1}</td>
+                <td>${entry.latin || ""}</td>
+                <td>${attrs.nl || ""}</td>
+                <td>${attrs.genitivum || ""}</td>
+                <td>${attrs.geslacht || ""}</td>
+              </tr>
+            `;
+          })
+          .join("");
+
+        const missing = data.missing_words?.length
+          ? `<div class="warning">Missing in words.json: ${data.missing_words.join(", ")}</div>`
+          : "";
+
+        resultArea.innerHTML = `
+          <h2>${data.selection.school} - ${data.selection.year} - ${data.selection.chapter} - ${data.selection.section}</h2>
+          ${missing}
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Latin</th>
+                <th>Nederlands</th>
+                <th>Genitivum</th>
+                <th>Geslacht</th>
+              </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+        `;
+      }
+
+      async function loadStructure() {
+        try {
+          const response = await fetch(`${API_URL}?action=structure`, {
+            cache: "no-store",
+          });
+          const data = await response.json();
+
+          if (!response.ok || !data.ok) {
+            throw new Error(data.error || `HTTP ${response.status}`);
+          }
+
+          structure = data;
+          const schools = sortedKeys(structure.schools);
+          fillSelect(schoolSelect, schools, "No schools found");
+          fillSelect(yearSelect, [], "Select school first");
+          fillSelect(chapterSelect, [], "Select year first");
+          fillSelect(sectionSelect, [], "Select chapter first");
+
+          setStatus("Choose school, year, chapter, and section.");
+        } catch (error) {
+          setStatus(`Could not load structure: ${error.message}`, true);
+          schoolSelect.innerHTML = "<option>Unavailable</option>";
+          schoolSelect.disabled = true;
+          yearSelect.innerHTML = "<option>Unavailable</option>";
+          yearSelect.disabled = true;
+          chapterSelect.innerHTML = "<option>Unavailable</option>";
+          chapterSelect.disabled = true;
+          sectionSelect.innerHTML = "<option>Unavailable</option>";
+          sectionSelect.disabled = true;
+        }
+      }
+
+      async function loadSectionWords() {
+        const school = schoolSelect.value;
+        const year = yearSelect.value;
+        const chapter = chapterSelect.value;
+        const section = sectionSelect.value;
+
+        if (!school || !year || !chapter || !section) {
+          setStatus("Please select school, year, chapter, and section.", true);
+          return;
+        }
+
+        setStatus("Loading section...");
+
+        const params = new URLSearchParams({
+          action: "section",
+          school,
+          year,
+          chapter,
+          section,
+        });
+
+        try {
+          const response = await fetch(`${API_URL}?${params.toString()}`, {
+            cache: "no-store",
+          });
+          const data = await response.json();
+
+          if (!response.ok || !data.ok) {
+            throw new Error(data.error || `HTTP ${response.status}`);
+          }
+
+          setStatus(`Loaded ${data.count} words.`);
+          renderWords(data);
+        } catch (error) {
+          setStatus(`Could not load section: ${error.message}`, true);
+          resultArea.innerHTML =
+            '<p class="muted">Failed to load section data.</p>';
+        }
+      }
+
+      schoolSelect.addEventListener("change", updateYears);
+      yearSelect.addEventListener("change", updateChapters);
+      chapterSelect.addEventListener("change", updateSections);
+      sectionSelect.addEventListener("change", () => {
+        loadBtn.disabled = !sectionSelect.value;
+        updateBackLink();
+      });
+      loadBtn.addEventListener("click", loadSectionWords);
+
+      function applySelectionFromQuery() {
+        const params = new URLSearchParams(window.location.search);
+        const school = params.get("school") || "";
+        const year = params.get("year") || "";
+        const chapter = params.get("chapter") || "";
+        const section = params.get("section") || "";
+
+        if (
+          school &&
+          Array.from(schoolSelect.options).some((o) => o.value === school)
+        ) {
+          schoolSelect.value = school;
+          updateYears();
+        }
+
+        if (
+          year &&
+          Array.from(yearSelect.options).some((o) => o.value === year)
+        ) {
+          yearSelect.value = year;
+          updateChapters();
+        }
+
+        if (
+          chapter &&
+          Array.from(chapterSelect.options).some((o) => o.value === chapter)
+        ) {
+          chapterSelect.value = chapter;
+          updateSections();
+        }
+
+        if (
+          section &&
+          Array.from(sectionSelect.options).some((o) => o.value === section)
+        ) {
+          sectionSelect.value = section;
+          loadBtn.disabled = false;
+        }
+
+        updateBackLink();
+      }
+
+      loadStructure().then(applySelectionFromQuery);
+    </script>
+  </body>
+</html>

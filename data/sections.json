@@ -1,0 +1,58 @@
+{
+    "version": 1,
+    "updated_at": "2026-03-01",
+    "schools": {
+        "SJCA": {
+            "1ste jaar": {
+                "Caput 1": {
+                    "section 1": [
+                        "mensa",
+                        "rosa"
+                    ],
+                    "section 2": [
+                        "woord3",
+                        "woord4"
+                    ]
+                },
+                "Caput 2": {
+                    "section 1": [
+                        "woord5",
+                        "woord6"
+                    ]
+                },
+                "Caput 5": {
+                    "sectie 2": [
+                        "mensa",
+                        "navis",
+                        "cupidus",
+                        "mirus",
+                        "nullus",
+                        "pauci",
+                        "agere",
+                        "bibere",
+                        "cognoscere",
+                        "desinere",
+                        "dicere"
+                    ]
+                }
+            }
+        }
+    },
+    "highscores": {
+        "memory": {
+            "SJCA": {
+                "1ste jaar": {
+                    "Caput 5": {
+                        "sectie 2": [
+                            {
+                                "name": "JW",
+                                "score": 975,
+                                "created_at": "2026-03-01 23:50:31"
+                            }
+                        ]
+                    }
+                }
+            }
+        }
+    }
+}

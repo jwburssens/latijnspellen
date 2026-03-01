@@ -1,0 +1,117 @@
+{
+    "agere": {
+        "geslacht": "",
+        "genitivum": "",
+        "vervoeging": "ago",
+        "vertaling": "(voort)drijven",
+        "vertaling2": "doen",
+        "extra_info": "",
+        "nl": "(voort)drijven",
+        "gender": ""
+    },
+    "bibere": {
+        "geslacht": "",
+        "genitivum": "",
+        "vervoeging": "bibo",
+        "vertaling": "drinken",
+        "vertaling2": "",
+        "extra_info": "",
+        "nl": "drinken",
+        "gender": ""
+    },
+    "cognoscere": {
+        "geslacht": "",
+        "genitivum": "",
+        "vervoeging": "cognosco",
+        "vertaling": "leren kennen",
+        "vertaling2": "vernemen",
+        "extra_info": "",
+        "nl": "leren kennen",
+        "gender": ""
+    },
+    "cupidus": {
+        "geslacht": "",
+        "genitivum": "",
+        "vervoeging": "-a, -um",
+        "vertaling": "vol verlangen naar",
+        "vertaling2": "",
+        "extra_info": "",
+        "nl": "vol verlangen naar",
+        "gender": ""
+    },
+    "desinere": {
+        "geslacht": "",
+        "genitivum": "",
+        "vervoeging": "desino",
+        "vertaling": "ophouden",
+        "vertaling2": "",
+        "extra_info": "",
+        "nl": "ophouden",
+        "gender": ""
+    },
+    "dicere": {
+        "geslacht": "",
+        "genitivum": "",
+        "vervoeging": "dico",
+        "vertaling": "zeggen",
+        "vertaling2": "spreken",
+        "extra_info": "",
+        "nl": "zeggen",
+        "gender": ""
+    },
+    "mensa": {
+        "geslacht": "v",
+        "genitivum": "mensae",
+        "vervoeging": "",
+        "vertaling": "de tafel",
+        "vertaling2": "",
+        "extra_info": "",
+        "nl": "de tafel",
+        "gender": "v"
+    },
+    "mirus": {
+        "geslacht": "",
+        "genitivum": "",
+        "vervoeging": "-a, -um",
+        "vertaling": "wonderlijk",
+        "vertaling2": "",
+        "extra_info": "",
+        "nl": "wonderlijk",
+        "gender": ""
+    },
+    "navis": {
+        "geslacht": "v",
+        "genitivum": "navis",
+        "vervoeging": "",
+        "vertaling": "het schip",
+        "vertaling2": "",
+        "extra_info": "navigator",
+        "nl": "het schip",
+        "gender": "v"
+    },
+    "nullus": {
+        "geslacht": "",
+        "genitivum": "",
+        "vervoeging": "-a, -um",
+        "vertaling": "geen",
+        "vertaling2": "",
+        "extra_info": "",
+        "nl": "geen",
+        "gender": ""
+    },
+    "pauci": {
+        "geslacht": "",
+        "genitivum": "",
+        "vervoeging": "-ae, -a",
+        "vertaling": "weinig",
+        "vertaling2": "",
+        "extra_info": "",
+        "nl": "weinig",
+        "gender": ""
+    },
+    "rosa": {
+        "nl": "roos",
+        "genitivum": "rosae",
+        "geslacht": "vrouwelijk"
+    }
+}

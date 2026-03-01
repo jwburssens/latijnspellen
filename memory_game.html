@@ -1,0 +1,837 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Latin Memory Game</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        max-width: 1100px;
+        margin: 2rem auto;
+        padding: 0 1rem;
+      }
+      h1 {
+        margin-bottom: 0.5rem;
+      }
+      .muted {
+        color: #666;
+      }
+      .selectors {
+        display: grid;
+        gap: 0.75rem;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        margin: 1rem 0;
+      }
+      @media (max-width: 900px) {
+        .selectors {
+          grid-template-columns: 1fr;
+        }
+      }
+      label {
+        display: block;
+        font-weight: 600;
+        margin-bottom: 0.35rem;
+      }
+      select,
+      button {
+        font: inherit;
+        padding: 0.55rem;
+        width: 100%;
+      }
+      .actions {
+        display: flex;
+        gap: 0.75rem;
+        margin-bottom: 1rem;
+      }
+      .actions button {
+        width: auto;
+        cursor: pointer;
+      }
+      .status {
+        margin-bottom: 0.8rem;
+      }
+      .error {
+        color: #b00020;
+      }
+      .warning {
+        color: #8a5800;
+        background: #fff5dd;
+        border: 1px solid #f0d58b;
+        padding: 0.65rem;
+        margin-bottom: 0.8rem;
+      }
+      .stats {
+        margin-bottom: 0.8rem;
+        font-weight: 600;
+      }
+      .highscores {
+        margin-bottom: 0.9rem;
+        border: 1px solid #d8d8d8;
+        border-radius: 8px;
+        background: #fafafa;
+        padding: 0.75rem;
+      }
+      .highscores h2 {
+        margin: 0 0 0.4rem 0;
+        font-size: 1rem;
+      }
+      .highscores ol {
+        margin: 0;
+        padding-left: 1.2rem;
+      }
+      .highscores li {
+        margin: 0.2rem 0;
+      }
+      .board {
+        display: grid;
+        gap: 0.6rem;
+        grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      }
+      .card {
+        border: 1px solid #d0d0d0;
+        border-radius: 8px;
+        background: #f7f7f7;
+        min-height: 90px;
+        padding: 0.75rem;
+        cursor: pointer;
+        font-size: 1rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+      }
+      .card:hover {
+        background: #f1f1f1;
+      }
+      .card.back {
+        font-size: 1.3rem;
+        font-weight: 700;
+      }
+      .card.face {
+        background: #fff;
+      }
+      .card.matched {
+        background: #e8f6ea;
+        border-color: #a5d6aa;
+        cursor: default;
+      }
+      .card:disabled {
+        opacity: 1;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Latijns Memory Spel</h1>
+    <p><a id="backLink" href="index.html">← Terug naar index</a></p>
+    <p class="muted">
+      Draai twee kaarten om Latijnse woorden te matchen met Nederlandse
+      vertalingen.
+    </p>
+
+    <div class="selectors">
+      <div>
+        <label for="schoolSelect">School</label>
+        <select id="schoolSelect" disabled>
+          <option>Loading...</option>
+        </select>
+      </div>
+      <div>
+        <label for="yearSelect">Jaar</label>
+        <select id="yearSelect" disabled>
+          <option>Select school first</option>
+        </select>
+      </div>
+      <div>
+        <label for="chapterSelect">Chapter</label>
+        <select id="chapterSelect" disabled>
+          <option>Select year first</option>
+        </select>
+      </div>
+      <div>
+        <label for="sectionSelect">Section</label>
+        <select id="sectionSelect" disabled>
+          <option>Select chapter first</option>
+        </select>
+      </div>
+      <div>
+        <label for="scopeSelect">Bereik</label>
+        <select id="scopeSelect">
+          <option value="section" selected>Geselecteerde sectie</option>
+          <option value="chapter">Hele hoofdstuk</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button type="button" id="startBtn" disabled>Start spel</button>
+      <button type="button" id="restartBtn" disabled>Herstart spel</button>
+    </div>
+
+    <div id="status" class="status muted"></div>
+    <div id="warning"></div>
+    <div id="stats" class="stats"></div>
+    <section class="highscores" aria-live="polite">
+      <h2>Top 3 Highscores</h2>
+      <ol id="highscoresList">
+        <li>Geen highscores beschikbaar.</li>
+      </ol>
+    </section>
+    <section id="board" class="board" aria-live="polite"></section>
+
+    <script>
+      const API_URL = "api/section_words.php";
+
+      const schoolSelect = document.getElementById("schoolSelect");
+      const yearSelect = document.getElementById("yearSelect");
+      const chapterSelect = document.getElementById("chapterSelect");
+      const sectionSelect = document.getElementById("sectionSelect");
+      const scopeSelect = document.getElementById("scopeSelect");
+      const startBtn = document.getElementById("startBtn");
+      const restartBtn = document.getElementById("restartBtn");
+      const backLink = document.getElementById("backLink");
+      const status = document.getElementById("status");
+      const warning = document.getElementById("warning");
+      const stats = document.getElementById("stats");
+      const highscoresList = document.getElementById("highscoresList");
+      const board = document.getElementById("board");
+      const GAME_KEY = "memory";
+
+      let structure = null;
+      let currentWords = [];
+      let deck = [];
+      let firstCard = null;
+      let secondCard = null;
+      let lockBoard = false;
+      let moves = 0;
+      let matchedPairs = 0;
+      let highscores = [];
+      let completionHandled = false;
+
+      function setStatus(text, isError = false) {
+        status.textContent = text;
+        status.className = isError ? "status error" : "status muted";
+      }
+
+      function fillSelect(selectEl, items, placeholder) {
+        selectEl.innerHTML = "";
+
+        if (!items.length) {
+          const option = document.createElement("option");
+          option.value = "";
+          option.textContent = placeholder;
+          selectEl.appendChild(option);
+          selectEl.disabled = true;
+          return;
+        }
+
+        const chooseOption = document.createElement("option");
+        chooseOption.value = "";
+        chooseOption.textContent = "Choose...";
+        selectEl.appendChild(chooseOption);
+
+        items.forEach((item) => {
+          const option = document.createElement("option");
+          option.value = item;
+          option.textContent = item;
+          selectEl.appendChild(option);
+        });
+
+        selectEl.disabled = false;
+      }
+
+      function sortedKeys(obj) {
+        return Object.keys(obj || {}).sort((a, b) =>
+          a.localeCompare(b, undefined, { sensitivity: "base", numeric: true }),
+        );
+      }
+
+      function updateStats() {
+        if (!deck.length) {
+          stats.textContent = "";
+          return;
+        }
+
+        const totalPairs = deck.length / 2;
+        stats.textContent = `Moves: ${moves} | Matched pairs: ${matchedPairs}/${totalPairs}`;
+      }
+
+      function currentSelection() {
+        return {
+          school: schoolSelect.value,
+          year: yearSelect.value,
+          chapter: chapterSelect.value,
+          section: sectionSelect.value,
+        };
+      }
+
+      function updateStartButtonAvailability() {
+        const scope = scopeSelect.value;
+        const hasChapter = !!(
+          schoolSelect.value &&
+          yearSelect.value &&
+          chapterSelect.value
+        );
+        if (scope === "chapter") {
+          startBtn.disabled = !hasChapter;
+          return;
+        }
+
+        startBtn.disabled = !(hasChapter && sectionSelect.value);
+      }
+
+      function updateBackLink() {
+        const selection = currentSelection();
+        const params = new URLSearchParams();
+
+        if (selection.school) {
+          params.set("school", selection.school);
+        }
+        if (selection.year) {
+          params.set("year", selection.year);
+        }
+        if (selection.chapter) {
+          params.set("chapter", selection.chapter);
+        }
+        if (selection.section) {
+          params.set("section", selection.section);
+        }
+
+        backLink.href = params.toString()
+          ? `index.html?${params.toString()}`
+          : "index.html";
+      }
+
+      function renderHighscores() {
+        highscoresList.innerHTML = "";
+
+        if (!highscores.length) {
+          highscoresList.innerHTML = "<li>No highscores yet.</li>";
+          return;
+        }
+
+        highscores.forEach((entry) => {
+          const li = document.createElement("li");
+          const name = entry.name || "Unknown";
+          const entryScore = Number(entry.score || 0);
+          li.textContent = `${name} — ${entryScore}`;
+          highscoresList.appendChild(li);
+        });
+      }
+
+      function isTopThreeScore(candidateScore) {
+        if (highscores.length < 3) {
+          return true;
+        }
+
+        const lastScore = Number(highscores[highscores.length - 1].score || 0);
+        return candidateScore > lastScore;
+      }
+
+      async function loadHighscores() {
+        const selection = currentSelection();
+        if (
+          !selection.school ||
+          !selection.year ||
+          !selection.chapter ||
+          !selection.section
+        ) {
+          highscores = [];
+          renderHighscores();
+          return;
+        }
+
+        const params = new URLSearchParams({
+          action: "highscores_get",
+          game: GAME_KEY,
+          school: selection.school,
+          year: selection.year,
+          chapter: selection.chapter,
+          section: selection.section,
+        });
+
+        try {
+          const response = await fetch(`${API_URL}?${params.toString()}`, {
+            cache: "no-store",
+          });
+          const data = await response.json();
+
+          if (!response.ok || !data.ok) {
+            throw new Error(data.error || `HTTP ${response.status}`);
+          }
+
+          highscores = Array.isArray(data.scores) ? data.scores : [];
+          renderHighscores();
+        } catch {
+          highscores = [];
+          renderHighscores();
+        }
+      }
+
+      async function submitHighscoreIfEligible(finalScore) {
+        const selection = currentSelection();
+        if (
+          !selection.school ||
+          !selection.year ||
+          !selection.chapter ||
+          !selection.section
+        ) {
+          return;
+        }
+
+        if (!isTopThreeScore(finalScore)) {
+          return;
+        }
+
+        const name = window.prompt("New top 3 score! Enter your name:", "");
+        if (!name || !name.trim()) {
+          return;
+        }
+
+        const params = new URLSearchParams({
+          action: "highscores_add",
+          game: GAME_KEY,
+          school: selection.school,
+          year: selection.year,
+          chapter: selection.chapter,
+          section: selection.section,
+          name: name.trim(),
+          score: String(finalScore),
+        });
+
+        try {
+          const response = await fetch(`${API_URL}?${params.toString()}`, {
+            cache: "no-store",
+          });
+          const data = await response.json();
+
+          if (!response.ok || !data.ok) {
+            throw new Error(data.error || `HTTP ${response.status}`);
+          }
+
+          highscores = Array.isArray(data.scores) ? data.scores : [];
+          renderHighscores();
+        } catch {
+          // ignore submit error during gameplay
+        }
+      }
+
+      function clearBoard() {
+        board.innerHTML = "";
+        warning.innerHTML = "";
+        stats.textContent = "";
+        deck = [];
+        firstCard = null;
+        secondCard = null;
+        lockBoard = false;
+        moves = 0;
+        matchedPairs = 0;
+        completionHandled = false;
+        restartBtn.disabled = true;
+      }
+
+      function resetGameControls() {
+        startBtn.disabled = true;
+        clearBoard();
+      }
+
+      function updateYears() {
+        const school = schoolSelect.value;
+        const years = sortedKeys(structure?.schools?.[school]);
+        fillSelect(yearSelect, years, "No years found");
+        fillSelect(chapterSelect, [], "Select year first");
+        fillSelect(sectionSelect, [], "Select chapter first");
+        resetGameControls();
+        updateBackLink();
+        updateStartButtonAvailability();
+      }
+
+      function updateChapters() {
+        const school = schoolSelect.value;
+        const year = yearSelect.value;
+        const chapters = sortedKeys(structure?.schools?.[school]?.[year]);
+        fillSelect(chapterSelect, chapters, "No chapters found");
+        fillSelect(sectionSelect, [], "Select chapter first");
+        resetGameControls();
+        updateBackLink();
+        updateStartButtonAvailability();
+      }
+
+      function updateSections() {
+        const school = schoolSelect.value;
+        const year = yearSelect.value;
+        const chapter = chapterSelect.value;
+        const sections = sortedKeys(
+          structure?.schools?.[school]?.[year]?.[chapter],
+        );
+        fillSelect(sectionSelect, sections, "No sections found");
+        resetGameControls();
+        updateBackLink();
+        updateStartButtonAvailability();
+      }
+
+      function shuffleArray(array) {
+        for (let index = array.length - 1; index > 0; index -= 1) {
+          const randomIndex = Math.floor(Math.random() * (index + 1));
+          [array[index], array[randomIndex]] = [
+            array[randomIndex],
+            array[index],
+          ];
+        }
+      }
+
+      function buildDeck(wordPairs) {
+        const cards = [];
+
+        wordPairs.forEach((item, index) => {
+          const pairId = `pair-${index}`;
+          cards.push({
+            id: `${pairId}-latin`,
+            pairId,
+            type: "latin",
+            text: item.latin,
+            matched: false,
+          });
+          cards.push({
+            id: `${pairId}-nl`,
+            pairId,
+            type: "nl",
+            text: item.nl,
+            matched: false,
+          });
+        });
+
+        shuffleArray(cards);
+        return cards;
+      }
+
+      function renderBoard() {
+        board.innerHTML = "";
+
+        deck.forEach((card) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "card back";
+          button.dataset.cardId = card.id;
+          button.textContent = "?";
+          button.addEventListener("click", () => handleCardClick(button));
+          board.appendChild(button);
+        });
+
+        updateStats();
+      }
+
+      function findCard(cardId) {
+        return deck.find((card) => card.id === cardId);
+      }
+
+      function revealCard(button, card) {
+        button.classList.remove("back");
+        button.classList.add("face");
+        button.textContent = card.text;
+      }
+
+      function hideCard(button) {
+        button.classList.remove("face");
+        button.classList.add("back");
+        button.textContent = "?";
+      }
+
+      function markMatched(button, card) {
+        card.matched = true;
+        button.classList.add("matched");
+        button.disabled = true;
+      }
+
+      function finishIfDone() {
+        const totalPairs = deck.length / 2;
+        if (matchedPairs === totalPairs) {
+          const finalScore = Math.max(1, totalPairs * 100 - moves * 5);
+          setStatus(
+            `Completed! You matched all ${totalPairs} pairs in ${moves} moves. Score: ${finalScore}.`,
+          );
+
+          if (!completionHandled) {
+            completionHandled = true;
+            submitHighscoreIfEligible(finalScore);
+          }
+        }
+      }
+
+      function resetTurn() {
+        firstCard = null;
+        secondCard = null;
+        lockBoard = false;
+      }
+
+      function handleCardClick(button) {
+        if (lockBoard) {
+          return;
+        }
+
+        const card = findCard(button.dataset.cardId);
+        if (!card || card.matched) {
+          return;
+        }
+
+        if (firstCard && firstCard.id === card.id) {
+          return;
+        }
+
+        revealCard(button, card);
+
+        if (!firstCard) {
+          firstCard = { id: card.id, pairId: card.pairId, button };
+          return;
+        }
+
+        secondCard = { id: card.id, pairId: card.pairId, button };
+        moves += 1;
+
+        const firstDeckCard = findCard(firstCard.id);
+        const secondDeckCard = findCard(secondCard.id);
+
+        if (
+          firstCard.pairId === secondCard.pairId &&
+          firstDeckCard &&
+          secondDeckCard
+        ) {
+          markMatched(firstCard.button, firstDeckCard);
+          markMatched(secondCard.button, secondDeckCard);
+          matchedPairs += 1;
+          updateStats();
+          finishIfDone();
+          resetTurn();
+          return;
+        }
+
+        updateStats();
+        lockBoard = true;
+        setTimeout(() => {
+          hideCard(firstCard.button);
+          hideCard(secondCard.button);
+          resetTurn();
+        }, 800);
+      }
+
+      async function loadStructure() {
+        try {
+          const response = await fetch(`${API_URL}?action=structure`, {
+            cache: "no-store",
+          });
+          const data = await response.json();
+
+          if (!response.ok || !data.ok) {
+            throw new Error(data.error || `HTTP ${response.status}`);
+          }
+
+          structure = data;
+          fillSelect(
+            schoolSelect,
+            sortedKeys(structure.schools),
+            "No schools found",
+          );
+          fillSelect(yearSelect, [], "Select school first");
+          fillSelect(chapterSelect, [], "Select year first");
+          fillSelect(sectionSelect, [], "Select chapter first");
+          renderHighscores();
+
+          setStatus("Choose school, year, chapter, and section.");
+        } catch (error) {
+          setStatus(`Could not load structure: ${error.message}`, true);
+          schoolSelect.innerHTML = "<option>Unavailable</option>";
+          schoolSelect.disabled = true;
+          yearSelect.innerHTML = "<option>Unavailable</option>";
+          yearSelect.disabled = true;
+          chapterSelect.innerHTML = "<option>Unavailable</option>";
+          chapterSelect.disabled = true;
+          sectionSelect.innerHTML = "<option>Unavailable</option>";
+          sectionSelect.disabled = true;
+        }
+      }
+
+      async function loadSectionWords() {
+        const school = schoolSelect.value;
+        const year = yearSelect.value;
+        const chapter = chapterSelect.value;
+        const section = sectionSelect.value;
+        const scope = scopeSelect.value;
+
+        if (!school || !year || !chapter || (scope === "section" && !section)) {
+          setStatus(
+            scope === "chapter"
+              ? "Selecteer school, jaar en hoofdstuk."
+              : "Selecteer school, jaar, hoofdstuk en sectie.",
+            true,
+          );
+          return;
+        }
+
+        setStatus("Sectiewoorden laden...");
+        warning.innerHTML = "";
+
+        try {
+          const sectionsToLoad =
+            scope === "chapter"
+              ? sortedKeys(structure?.schools?.[school]?.[year]?.[chapter])
+              : [section];
+
+          const sectionResponses = await Promise.all(
+            sectionsToLoad.map(async (sectionName) => {
+              const params = new URLSearchParams({
+                action: "section",
+                school,
+                year,
+                chapter,
+                section: sectionName,
+              });
+
+              const response = await fetch(`${API_URL}?${params.toString()}`, {
+                cache: "no-store",
+              });
+              const data = await response.json();
+
+              if (!response.ok || !data.ok) {
+                throw new Error(data.error || `HTTP ${response.status}`);
+              }
+
+              return data;
+            }),
+          );
+
+          const combinedMap = new Map();
+          let excludedCount = 0;
+
+          sectionResponses.forEach((data) => {
+            data.words.forEach((entry) => {
+              if (!entry.found || !entry.attributes || !entry.attributes.nl) {
+                excludedCount += 1;
+                return;
+              }
+
+              if (!combinedMap.has(entry.latin)) {
+                combinedMap.set(entry.latin, {
+                  latin: entry.latin,
+                  nl: entry.attributes.nl,
+                });
+              }
+            });
+          });
+
+          currentWords = Array.from(combinedMap.values());
+
+          if (excludedCount > 0) {
+            warning.innerHTML = `<div class="warning">Uitgesloten ${excludedCount} woorden zonder vertaalgegevens.</div>`;
+          }
+
+          if (currentWords.length < 2) {
+            resetGameControls();
+            setStatus(
+              "Minimaal 2 woorden met vertalingen nodig in deze sectie om te spelen.",
+              true,
+            );
+            return;
+          }
+
+          startBtn.disabled = false;
+          restartBtn.disabled = true;
+          clearBoard();
+          setStatus(
+            scope === "chapter"
+              ? `Gelaadde ${currentWords.length} speelbare woorden uit het hele hoofdstuk.`
+              : `Gelaadde ${currentWords.length} speelbare woorden uit deze sectie.`,
+          );
+          await loadHighscores();
+          startGame();
+        } catch (error) {
+          resetGameControls();
+          setStatus(`Kon sectie niet laden: ${error.message}`, true);
+        }
+      }
+
+      function startGame() {
+        if (currentWords.length < 2) {
+          setStatus("Laad eerst een geldige sectie.", true);
+          return;
+        }
+
+        deck = buildDeck(currentWords);
+        firstCard = null;
+        secondCard = null;
+        lockBoard = false;
+        moves = 0;
+        matchedPairs = 0;
+
+        renderBoard();
+        restartBtn.disabled = false;
+        setStatus(
+          "Spel gestart. Koppel elk Latijns woord aan de Nederlandse vertaling.",
+        );
+      }
+
+      schoolSelect.addEventListener("change", updateYears);
+      yearSelect.addEventListener("change", updateChapters);
+      chapterSelect.addEventListener("change", updateSections);
+      sectionSelect.addEventListener("change", () => {
+        updateStartButtonAvailability();
+        highscores = [];
+        renderHighscores();
+        clearBoard();
+        updateBackLink();
+      });
+      scopeSelect.addEventListener("change", () => {
+        clearBoard();
+        updateStartButtonAvailability();
+      });
+
+      startBtn.addEventListener("click", () => {
+        loadSectionWords();
+      });
+      restartBtn.addEventListener("click", startGame);
+
+      function applySelectionFromQuery() {
+        const params = new URLSearchParams(window.location.search);
+        const school = params.get("school") || "";
+        const year = params.get("year") || "";
+        const chapter = params.get("chapter") || "";
+        const section = params.get("section") || "";
+
+        if (
+          school &&
+          Array.from(schoolSelect.options).some((o) => o.value === school)
+        ) {
+          schoolSelect.value = school;
+          updateYears();
+        }
+
+        if (
+          year &&
+          Array.from(yearSelect.options).some((o) => o.value === year)
+        ) {
+          yearSelect.value = year;
+          updateChapters();
+        }
+
+        if (
+          chapter &&
+          Array.from(chapterSelect.options).some((o) => o.value === chapter)
+        ) {
+          chapterSelect.value = chapter;
+          updateSections();
+        }
+
+        if (
+          section &&
+          Array.from(sectionSelect.options).some((o) => o.value === section)
+        ) {
+          sectionSelect.value = section;
+        }
+
+        updateStartButtonAvailability();
+        updateBackLink();
+      }
+
+      loadStructure().then(applySelectionFromQuery);
+    </script>
+  </body>
+</html>

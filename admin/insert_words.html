@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="nl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Latijn Admin Invoer</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        max-width: 1200px;
+        margin: 2rem auto;
+        padding: 0 1rem;
+      }
+      h1 {
+        margin-bottom: 0.4rem;
+      }
+      p {
+        margin-top: 0;
+        color: #555;
+      }
+      form {
+        display: grid;
+        gap: 0.9rem;
+      }
+      label {
+        font-weight: 600;
+        display: block;
+        margin-bottom: 0.3rem;
+      }
+      input,
+      select,
+      button {
+        font: inherit;
+        padding: 0.55rem;
+      }
+      .grid {
+        display: grid;
+        gap: 0.75rem;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+      @media (max-width: 950px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      .hint {
+        color: #666;
+        font-size: 0.92rem;
+      }
+      .status {
+        color: #444;
+      }
+      .status.error {
+        color: #b00020;
+      }
+      .new-input {
+        margin-top: 0.45rem;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      th,
+      td {
+        border: 1px solid #ddd;
+        text-align: left;
+        padding: 0.45rem;
+      }
+      th {
+        background: #f2f2f2;
+        white-space: nowrap;
+      }
+      td input {
+        width: 100%;
+        box-sizing: border-box;
+      }
+      .actions {
+        display: flex;
+        gap: 0.6rem;
+        flex-wrap: wrap;
+      }
+      .actions button {
+        cursor: pointer;
+      }
+      .danger {
+        background: #fff0f0;
+        border: 1px solid #e2b4b4;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Latijn Woorden Invoer</h1>
+    <p>
+      Kies school, jaar, caput en section. Je kunt overal ook
+      <strong>Add new...</strong> kiezen.
+    </p>
+
+    <form id="insertForm" method="post" action="insert_words.php">
+      <div>
+        <label for="access_keyword">Access keyword</label>
+        <input
+          id="access_keyword"
+          name="access_keyword"
+          type="password"
+          required
+          placeholder="Voer admin keyword in"
+        />
+      </div>
+
+      <div class="grid">
+        <div>
+          <label for="schoolSelect">School</label>
+          <select id="schoolSelect" required>
+            <option value="">Laden...</option>
+          </select>
+          <input
+            id="newSchool"
+            class="new-input"
+            type="text"
+            placeholder="Nieuwe school"
+            style="display: none"
+          />
+        </div>
+
+        <div>
+          <label for="yearSelect">Jaar</label>
+          <select id="yearSelect" required disabled>
+            <option value="">Kies eerst school</option>
+          </select>
+          <input
+            id="newYear"
+            class="new-input"
+            type="text"
+            placeholder="Nieuw jaar (bv. 1ste jaar)"
+            style="display: none"
+          />
+        </div>
+
+        <div>
+          <label for="chapterSelect">Caput</label>
+          <select id="chapterSelect" required disabled>
+            <option value="">Kies eerst jaar</option>
+          </select>
+          <input
+            id="newChapter"
+            class="new-input"
+            type="text"
+            placeholder="Nieuw caput (bv. Caput 3)"
+            style="display: none"
+          />
+        </div>
+
+        <div>
+          <label for="sectionSelect">Section</label>
+          <select id="sectionSelect" required disabled>
+            <option value="">Kies eerst caput</option>
+          </select>
+          <input
+            id="newSection"
+            class="new-input"
+            type="text"
+            placeholder="Nieuwe section (bv. section 2)"
+            style="display: none"
+          />
+        </div>
+      </div>
+
+      <input type="hidden" name="school" id="resolvedSchool" />
+      <input type="hidden" name="year" id="resolvedYear" />
+      <input type="hidden" name="chapter" id="resolvedChapter" />
+      <input type="hidden" name="section" id="resolvedSection" />
+
+      <div>
+        <label>Woorden + attributen</label>
+        <div class="hint">
+          Per rij: <strong>latin</strong>, geslacht, genitivum, vervoeging,
+          vertaling, vertaling2 (alleen als vertaling is ingevuld), extra info.
+        </div>
+      </div>
+
+      <div style="overflow-x: auto">
+        <table id="wordsTable">
+          <thead>
+            <tr>
+              <th>latin *</th>
+              <th>geslacht</th>
+              <th>genitivum</th>
+              <th>vervoeging</th>
+              <th>vertaling *</th>
+              <th>vertaling2</th>
+              <th>extra info</th>
+              <th>actie</th>
+            </tr>
+          </thead>
+          <tbody id="wordsBody"></tbody>
+        </table>
+      </div>
+
+      <div class="actions">
+        <button type="button" id="addRowBtn">+ Woordrij toevoegen</button>
+        <button type="submit">Opslaan</button>
+      </div>
+
+      <div id="status" class="status"></div>
+    </form>
+
+    <script>
+      const API_URL = "../api/section_words.php";
+
+      const schoolSelect = document.getElementById("schoolSelect");
+      const yearSelect = document.getElementById("yearSelect");
+      const chapterSelect = document.getElementById("chapterSelect");
+      const sectionSelect = document.getElementById("sectionSelect");
+
+      const newSchool = document.getElementById("newSchool");
+      const newYear = document.getElementById("newYear");
+      const newChapter = document.getElementById("newChapter");
+      const newSection = document.getElementById("newSection");
+
+      const resolvedSchool = document.getElementById("resolvedSchool");
+      const resolvedYear = document.getElementById("resolvedYear");
+      const resolvedChapter = document.getElementById("resolvedChapter");
+      const resolvedSection = document.getElementById("resolvedSection");
+
+      const wordsBody = document.getElementById("wordsBody");
+      const addRowBtn = document.getElementById("addRowBtn");
+      const insertForm = document.getElementById("insertForm");
+      const statusEl = document.getElementById("status");
+
+      let structure = null;
+
+      function setStatus(text, isError = false) {
+        statusEl.textContent = text;
+        statusEl.className = isError ? "status error" : "status";
+      }
+
+      function sortedKeys(obj) {
+        return Object.keys(obj || {}).sort((a, b) =>
+          a.localeCompare(b, undefined, { sensitivity: "base", numeric: true }),
+        );
+      }
+
+      function fillSelect(selectEl, items, emptyText) {
+        selectEl.innerHTML = "";
+
+        const chooseOption = document.createElement("option");
+        chooseOption.value = "";
+        chooseOption.textContent = items.length ? "Choose..." : emptyText;
+        selectEl.appendChild(chooseOption);
+
+        items.forEach((item) => {
+          const option = document.createElement("option");
+          option.value = item;
+          option.textContent = item;
+          selectEl.appendChild(option);
+        });
+
+        const addOption = document.createElement("option");
+        addOption.value = "__new__";
+        addOption.textContent = "Add new...";
+        selectEl.appendChild(addOption);
+
+        selectEl.disabled = false;
+      }
+
+      function toggleNewInput(selectEl, inputEl) {
+        const isNew = selectEl.value === "__new__";
+        inputEl.style.display = isNew ? "block" : "none";
+        inputEl.required = isNew;
+      }
+
+      function updateYearOptions() {
+        const school = schoolSelect.value;
+
+        if (!school || school === "__new__") {
+          fillSelect(yearSelect, [], "Kies eerst school");
+          fillSelect(chapterSelect, [], "Kies eerst jaar");
+          fillSelect(sectionSelect, [], "Kies eerst caput");
+          return;
+        }
+
+        const years = sortedKeys(structure?.schools?.[school]);
+        fillSelect(yearSelect, years, "Geen jaren");
+        fillSelect(chapterSelect, [], "Kies eerst jaar");
+        fillSelect(sectionSelect, [], "Kies eerst caput");
+      }
+
+      function updateChapterOptions() {
+        const school = schoolSelect.value;
+        const year = yearSelect.value;
+
+        if (!school || !year || school === "__new__" || year === "__new__") {
+          fillSelect(chapterSelect, [], "Kies eerst jaar");
+          fillSelect(sectionSelect, [], "Kies eerst caput");
+          return;
+        }
+
+        const chapters = sortedKeys(structure?.schools?.[school]?.[year]);
+        fillSelect(chapterSelect, chapters, "Geen capita");
+        fillSelect(sectionSelect, [], "Kies eerst caput");
+      }
+
+      function updateSectionOptions() {
+        const school = schoolSelect.value;
+        const year = yearSelect.value;
+        const chapter = chapterSelect.value;
+
+        if (
+          !school ||
+          !year ||
+          !chapter ||
+          school === "__new__" ||
+          year === "__new__" ||
+          chapter === "__new__"
+        ) {
+          fillSelect(sectionSelect, [], "Kies eerst caput");
+          return;
+        }
+
+        const sections = sortedKeys(
+          structure?.schools?.[school]?.[year]?.[chapter],
+        );
+        fillSelect(sectionSelect, sections, "Geen sections");
+      }
+
+      function createInput(name, placeholder = "") {
+        const input = document.createElement("input");
+        input.type = "text";
+        input.name = `${name}[]`;
+        input.placeholder = placeholder;
+        return input;
+      }
+
+      function addWordRow(values = {}) {
+        const tr = document.createElement("tr");
+
+        const latin = createInput("latin", "latin");
+        latin.value = values.latin || "";
+
+        const gender = createInput("gender", "geslacht");
+        gender.value = values.gender || "";
+
+        const genitivum = createInput("genitivum", "genitivum");
+        genitivum.value = values.genitivum || "";
+
+        const conjugation = createInput("vervoeging", "vervoeging");
+        conjugation.value = values.vervoeging || "";
+
+        const translation = createInput("translation", "vertaling");
+        translation.value = values.translation || "";
+
+        const translation2 = createInput("translation2", "vertaling2");
+        translation2.value = values.translation2 || "";
+
+        const extraInfo = createInput("extra_info", "extra info");
+        extraInfo.value = values.extra_info || "";
+
+        const removeBtn = document.createElement("button");
+        removeBtn.type = "button";
+        removeBtn.textContent = "Verwijder";
+        removeBtn.className = "danger";
+        removeBtn.addEventListener("click", () => {
+          tr.remove();
+          if (!wordsBody.children.length) {
+            addWordRow();
+          }
+        });
+
+        [
+          latin,
+          gender,
+          genitivum,
+          conjugation,
+          translation,
+          translation2,
+          extraInfo,
+        ].forEach((field) => {
+          const td = document.createElement("td");
+          td.appendChild(field);
+          tr.appendChild(td);
+        });
+
+        const actionTd = document.createElement("td");
+        actionTd.appendChild(removeBtn);
+        tr.appendChild(actionTd);
+
+        wordsBody.appendChild(tr);
+      }
+
+      function resolveLevel(selectEl, inputEl, levelName) {
+        const value = selectEl.value;
+        if (!value) {
+          throw new Error(`${levelName} is verplicht.`);
+        }
+
+        if (value === "__new__") {
+          const custom = inputEl.value.trim();
+          if (!custom) {
+            throw new Error(`Nieuwe ${levelName} is verplicht.`);
+          }
+          return custom;
+        }
+
+        return value;
+      }
+
+      async function loadStructure() {
+        setStatus("Laden van bestaande structuur...");
+
+        try {
+          const response = await fetch(`${API_URL}?action=structure`, {
+            cache: "no-store",
+          });
+          const data = await response.json();
+
+          if (!response.ok || !data.ok) {
+            throw new Error(data.error || `HTTP ${response.status}`);
+          }
+
+          structure = data;
+          fillSelect(
+            schoolSelect,
+            sortedKeys(structure.schools),
+            "Geen scholen",
+          );
+          fillSelect(yearSelect, [], "Kies eerst school");
+          fillSelect(chapterSelect, [], "Kies eerst jaar");
+          fillSelect(sectionSelect, [], "Kies eerst caput");
+
+          setStatus("Kies een bestaande of nieuwe structuur.");
+        } catch (error) {
+          setStatus(`Kon structuur niet laden: ${error.message}`, true);
+        }
+      }
+
+      schoolSelect.addEventListener("change", () => {
+        toggleNewInput(schoolSelect, newSchool);
+        updateYearOptions();
+      });
+
+      yearSelect.addEventListener("change", () => {
+        toggleNewInput(yearSelect, newYear);
+        updateChapterOptions();
+      });
+
+      chapterSelect.addEventListener("change", () => {
+        toggleNewInput(chapterSelect, newChapter);
+        updateSectionOptions();
+      });
+
+      sectionSelect.addEventListener("change", () => {
+        toggleNewInput(sectionSelect, newSection);
+      });
+
+      addRowBtn.addEventListener("click", () => addWordRow());
+
+      insertForm.addEventListener("submit", (event) => {
+        try {
+          const school = resolveLevel(schoolSelect, newSchool, "school");
+          const year = resolveLevel(yearSelect, newYear, "jaar");
+          const chapter = resolveLevel(chapterSelect, newChapter, "caput");
+          const section = resolveLevel(sectionSelect, newSection, "section");
+
+          const latinInputs = document.querySelectorAll(
+            'input[name="latin[]"]',
+          );
+          const translationInputs = document.querySelectorAll(
+            'input[name="translation[]"]',
+          );
+          const translation2Inputs = document.querySelectorAll(
+            'input[name="translation2[]"]',
+          );
+
+          let hasAtLeastOneWord = false;
+
+          for (let i = 0; i < latinInputs.length; i += 1) {
+            const latin = latinInputs[i].value.trim();
+            const translation = translationInputs[i].value.trim();
+            const translation2 = translation2Inputs[i].value.trim();
+
+            if (latin || translation || translation2) {
+              hasAtLeastOneWord = true;
+            }
+
+            if (latin && !translation) {
+              throw new Error(
+                `Rij ${i + 1}: vertaling is verplicht als latin is ingevuld.`,
+              );
+            }
+
+            if (translation2 && !translation) {
+              throw new Error(
+                `Rij ${i + 1}: vertaling2 mag alleen als vertaling is ingevuld.`,
+              );
+            }
+          }
+
+          if (!hasAtLeastOneWord) {
+            throw new Error("Voeg minstens één woord toe.");
+          }
+
+          resolvedSchool.value = school;
+          resolvedYear.value = year;
+          resolvedChapter.value = chapter;
+          resolvedSection.value = section;
+          setStatus("Valideren geslaagd, opslaan...");
+        } catch (error) {
+          event.preventDefault();
+          setStatus(error.message, true);
+        }
+      });
+
+      addWordRow();
+      loadStructure();
+    </script>
+  </body>
+</html>
